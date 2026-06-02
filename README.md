@@ -1,0 +1,108 @@
+# agtlog
+
+agtlog creates a local security and cost report for Claude Code sessions.
+
+It records what Claude Code read, changed, and executed inside your project,
+estimates token cost, and reports possible sensitive context exposure such as
+API keys, `.env` files, private keys, and production configs.
+
+The first version supports Claude Code only. Logs stay on your computer by
+default.
+
+## Quick Start
+
+```bash
+python -m agtlog init claude
+python -m agtlog menu
+python -m agtlog logs --latest
+python -m agtlog report
+```
+
+When packaged, the same commands are available as `agtlog`.
+
+## Privacy Defaults
+
+By default:
+
+- Logs and reports stay on your computer.
+- Source code is not uploaded.
+- Terminal output is not uploaded.
+- Full shell commands are not uploaded.
+- File contents are not uploaded.
+- Secret values are not stored.
+- Email reports are off.
+- Anonymous usage trend reporting is off.
+
+Optional email reports and anonymous usage trends use aggregate metadata only.
+
+## Traceability Model
+
+agtlog uses three levels of stable local identifiers:
+
+- Session ID: `AGT-S-YYYYMMDD-HHMMSS-shortuuid`
+- Event ID: `AGT-E-YYYYMMDD-000001`
+- Finding ID: `AGT-F-YYYYMMDD-000001`
+
+Every finding points back to one or more source events. For example:
+
+```text
+Finding AGT-F-20260602-000001 was caused by Event AGT-E-20260602-000006:
+Claude Code referenced .env.local during session AGT-S-20260602-101422-a8f3.
+```
+
+Useful lookup commands:
+
+```bash
+python -m agtlog events --latest
+python -m agtlog findings --latest
+python -m agtlog event AGT-E-20260602-000006
+python -m agtlog finding AGT-F-20260602-000001
+python -m agtlog trace AGT-F-20260602-000001
+python -m agtlog timeline --latest
+```
+
+## Local Data Layout
+
+agtlog writes a structured `.agtlog` folder:
+
+```text
+.agtlog/
+  config.yml
+  sessions/YYYY/MM/DD/AGT-S-.../
+    session.json
+    events.jsonl
+    findings.jsonl
+    report.md
+    report.json
+    timeline.txt
+    summary.txt
+    snapshots/
+    scans/
+    redacted/
+  indexes/
+    latest-session.txt
+    sessions.jsonl
+    events.index.jsonl
+    findings.index.jsonl
+  reports/
+    latest.md
+    latest.json
+  retention/
+  telemetry/
+```
+
+Retention deletes whole expired session folders and updates local indexes.
+
+## Current MVP Scope
+
+Implemented in this scaffold:
+
+- `init claude`, `menu`, `logs --latest`, `report`, `status`, `doctor`, `scan`
+- `events`, `findings`, `event`, `finding`, `trace`, and `timeline`
+- Local `.agtlog` storage with sessions, events, findings, reports, indexes
+- Stable local IDs for sessions, events, findings, and retention cleanup
+- Sensitive path detection, secret-like pattern detection, and high-risk command categorization
+- Retention, email opt-in settings, and anonymous telemetry opt-in settings
+
+Claude Code hook payload parsing is intentionally minimal in this slice and
+should be expanded against real Claude Code hook payloads next.
