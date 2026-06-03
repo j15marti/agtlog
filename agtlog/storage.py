@@ -58,6 +58,7 @@ class AgtlogStore:
 
         for name in [
             "sessions.jsonl",
+            "claude-sessions.jsonl",
             "events.index.jsonl",
             "findings.index.jsonl",
         ]:
@@ -108,6 +109,32 @@ class AgtlogStore:
             details={"message": "Claude Code session started"},
         )
         return record
+
+    def resolve_session(
+        self, external_session_id: str | None = None, started_at: datetime | None = None
+    ) -> str:
+        """Return a local AGT session id for a Claude Code hook payload."""
+        self.initialize()
+        if external_session_id:
+            mapping_path = self.indexes / "claude-sessions.jsonl"
+            for row in self._read_jsonl(mapping_path):
+                if row.get("external_session_id") == external_session_id:
+                    return str(row["session_id"])
+            session = self.create_session(started_at)
+            self._append_jsonl(
+                mapping_path,
+                {
+                    "external_session_id": external_session_id,
+                    "session_id": session["session_id"],
+                    "created_at": session["started_at"],
+                },
+            )
+            return str(session["session_id"])
+
+        latest = self.latest_session_id()
+        if latest:
+            return latest
+        return str(self.create_session(started_at)["session_id"])
 
     def append_event(
         self,

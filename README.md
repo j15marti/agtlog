@@ -103,6 +103,10 @@ Implemented in this scaffold:
 - Stable local IDs for sessions, events, findings, and retention cleanup
 - Sensitive path detection, secret-like pattern detection, and high-risk command categorization
 - Retention, email opt-in settings, and anonymous telemetry opt-in settings
+- Claude Code hook payload ingestion for common read, write, edit, shell, search, and stop events
 
-Claude Code hook payload parsing is intentionally minimal in this slice and
-should be expanded against real Claude Code hook payloads next.
+Still to expand:
+
+- Broader fixture coverage against real Claude Code hook payload variants.
+- Token and cost estimation from available local Claude Code metadata.
+- Email report delivery and anonymous aggregate upload endpoints.

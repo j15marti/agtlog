@@ -17,6 +17,7 @@ from .config import (
     set_nested_section_value,
     set_section_value,
 )
+from .hooks import read_hook_payload, record_hook_payload
 from .report import (
     generate_report,
     render_event_detail,
@@ -398,7 +399,13 @@ def cmd_timeline(store: AgtlogStore, args: argparse.Namespace) -> int:
 
 def cmd_hook(store: AgtlogStore, args: argparse.Namespace) -> int:
     store.initialize()
-    session_id = args.session or store.latest_session_id() or store.create_session()["session_id"]
+    payload = read_hook_payload()
+    if payload:
+        session_id = record_hook_payload(store, payload)
+        _print(session_id)
+        return 0
+
+    session_id = args.session or store.resolve_session()
     if args.file:
         event_type = "sensitive_file_reference" if is_sensitive_path(args.file) else args.event_type
         event = store.append_event(
