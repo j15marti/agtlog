@@ -7,6 +7,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .config import (
@@ -111,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Developer/test helper for Claude Code hooks and fixture creation.
     hook = sub.add_parser("hook", help=argparse.SUPPRESS)
-    hook.add_argument("event_type")
+    hook.add_argument("event_type", nargs="?", default="claude_hook")
     hook.add_argument("--session")
     hook.add_argument("--file")
     hook.add_argument("--command")
@@ -131,6 +132,12 @@ def cmd_init(store: AgtlogStore, args: argparse.Namespace) -> int:
     _print("- secrets are not uploaded")
     _print("- email reports are off")
     _print("- anonymous usage trend reporting is off\n")
+    _print(
+        "Important: repo-local agtlog files can run scan/report mode. Automatic"
+        " real-time Claude activity tracking requires Claude Code hooks.\n"
+    )
+
+    _write_repo_bootstrap_files(store.project_root)
 
     if _confirm("Install Claude Code activity hooks for this project?", default=True):
         _install_claude_hooks(store.project_root)
@@ -463,33 +470,100 @@ def _install_claude_hooks(project_root: Path) -> None:
     hook_script = claude_dir / "agtlog-hook.sh"
     hook_script.write_text(
         """#!/usr/bin/env sh
-# Minimal hook shim. Claude Code hook payload parsing will be expanded as the MVP matures.
-python -m agtlog hook claude_hook "$@"
+# agtlog report-only hook shim for Claude Code.
+python -m agtlog hook "$@"
 """,
         encoding="utf-8",
     )
     hook_script.chmod(0o755)
     settings = claude_dir / "settings.local.json"
-    if not settings.exists():
-        settings.write_text(
-            json.dumps(
-                {
-                    "hooks": {
-                        "PreToolUse": [
-                            {
-                                "matcher": "",
-                                "hooks": [
-                                    {"type": "command", "command": str(hook_script)}
-                                ],
-                            }
-                        ]
-                    }
-                },
-                indent=2,
-            )
-            + "\n",
+    data = _read_json_object(settings)
+    hooks = data.setdefault("hooks", {})
+    _ensure_command_hook(hooks, "SessionStart", f"{hook_script} SessionStart")
+    _ensure_command_hook(hooks, "InstructionsLoaded", f"{hook_script} InstructionsLoaded")
+    _ensure_command_hook(
+        hooks, "PreToolUse", f"{hook_script} PreToolUse", matcher="*"
+    )
+    _ensure_command_hook(
+        hooks, "PostToolUse", f"{hook_script} PostToolUse", matcher="*"
+    )
+    _ensure_command_hook(hooks, "ConfigChange", f"{hook_script} ConfigChange")
+    _ensure_command_hook(hooks, "FileChanged", f"{hook_script} FileChanged")
+    _ensure_command_hook(hooks, "Stop", f"{hook_script} Stop")
+    _ensure_command_hook(hooks, "SessionEnd", f"{hook_script} SessionEnd")
+    settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _read_json_object(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _ensure_command_hook(
+    hooks: dict[str, Any], event_name: str, command: str, matcher: str | None = None
+) -> None:
+    entries = hooks.setdefault(event_name, [])
+    if not isinstance(entries, list):
+        entries = []
+        hooks[event_name] = entries
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        hook_items = entry.get("hooks")
+        if not isinstance(hook_items, list):
+            continue
+        for hook in hook_items:
+            if (
+                isinstance(hook, dict)
+                and hook.get("type") == "command"
+                and hook.get("command") == command
+            ):
+                return
+    item: dict[str, Any] = {"hooks": [{"type": "command", "command": command}]}
+    if matcher is not None:
+        item["matcher"] = matcher
+    entries.append(item)
+
+
+def _write_repo_bootstrap_files(project_root: Path) -> None:
+    agtlog_yaml = project_root / "agtlog.yml"
+    if not agtlog_yaml.exists():
+        agtlog_yaml.write_text(
+            """mode: report_only
+agent: claude-code
+hooks_required_for_realtime_tracking: true
+defaults:
+  retention: 1_month
+  email_reports: off
+  telemetry: off
+""",
             encoding="utf-8",
         )
+    claude_md = project_root / "CLAUDE.md"
+    marker = "<!-- agtlog-bootstrap -->"
+    block = f"""{marker}
+This project uses agtlog for Claude Code activity reporting.
+
+At the start of a session, run:
+- `agtlog doctor`
+
+If hooks are not installed for this project, ask permission to run:
+- `agtlog init claude`
+
+Use report-only mode.
+Do not enable email reports or anonymous telemetry without explicit user approval.
+"""
+    if claude_md.exists():
+        text = claude_md.read_text(encoding="utf-8")
+        if marker not in text:
+            claude_md.write_text(text.rstrip() + "\n\n" + block + "\n", encoding="utf-8")
+    else:
+        claude_md.write_text(block + "\n", encoding="utf-8")
 
 
 def _enable_email(store: AgtlogStore) -> None:

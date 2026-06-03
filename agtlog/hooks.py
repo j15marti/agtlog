@@ -47,13 +47,52 @@ def record_hook_payload(store: AgtlogStore, payload: dict[str, Any]) -> str:
         )
         return session_id
 
-    if hook_event == "Stop":
+    if hook_event in {"Stop", "SessionEnd"}:
         store.append_event(
             session_id,
             "session_end",
             source="claude_hook",
             hook_event=hook_event,
             details={"message": "Claude Code session stopped"},
+            timestamp=timestamp,
+        )
+        generate_report(store, session_id)
+        return session_id
+    if hook_event == "SessionStart":
+        # create_session already writes a session_start event.
+        generate_report(store, session_id)
+        return session_id
+    if hook_event == "InstructionsLoaded":
+        store.append_event(
+            session_id,
+            "instructions_loaded",
+            source="claude_hook",
+            hook_event=hook_event,
+            details={"message": "Claude instructions loaded"},
+            timestamp=timestamp,
+        )
+        generate_report(store, session_id)
+        return session_id
+    if hook_event == "ConfigChange":
+        store.append_event(
+            session_id,
+            "config_change",
+            source="claude_hook",
+            hook_event=hook_event,
+            details={"message": "Claude configuration changed"},
+            timestamp=timestamp,
+        )
+        generate_report(store, session_id)
+        return session_id
+    if hook_event == "FileChanged":
+        file_name = _extract_path(tool_input)
+        store.append_event(
+            session_id,
+            "file_changed",
+            source="claude_hook",
+            hook_event=hook_event,
+            file_ref=_file_ref(file_name) if file_name else None,
+            details={"message": "Claude file change event observed"},
             timestamp=timestamp,
         )
         generate_report(store, session_id)

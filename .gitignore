@@ -1,4 +1,10 @@
-.agtlog/
+.agtlog/sessions/
+.agtlog/indexes/
+.agtlog/cache/
+.agtlog/telemetry/
+.agtlog/reports/*.json
+.agtlog/reports/*.md
+.claude/settings.local.json
 .pytest_cache/
 __pycache__/
 *.py[cod]

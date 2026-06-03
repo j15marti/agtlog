@@ -20,6 +20,20 @@ python -m agtlog report
 
 When packaged, the same commands are available as `agtlog`.
 
+## Scan Mode vs Real-Time Tracking
+
+Putting agtlog code/config in a repository enables scan-and-report commands, for
+example:
+
+```bash
+python -m agtlog scan
+python -m agtlog report
+```
+
+Automatic real-time Claude Code activity tracking requires Claude Code hooks.
+Run `agtlog init claude` to install report-only hooks in
+`.claude/settings.local.json`.
+
 ## Privacy Defaults
 
 By default:
